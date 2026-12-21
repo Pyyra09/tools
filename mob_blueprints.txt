@@ -1,0 +1,67 @@
+# Blueprints de mobs autorises au modifying par enchantments_manager.py.
+# Le nom doit correspondre au nom du fichier JSON (sans .json), le suffixe
+# _enchanted etant tolere. Un blueprint hors de cette liste est ignore
+# (ou fait planter le programme avec --strict).
+# Liste surchargeable avec --mob-list.
+BP_BabyZombieCharacter
+BP_CauldronBossCharacter
+BP_CaveSpiderCharacter
+BP_ChickenJockeyCharacter
+BP_ChickenJockeyTowerCharacter
+BP_CreeperBtCharacter
+BP_EndermanBtCharacter
+BP_FrozenZombieCharacter
+BP_Husk
+BP_ArchIllagerCharacter
+BP_ArchVisageCharacter
+BP_ChillagerCharacter
+BP_EnchanterCharacter
+BP_IllagerEvokerCharacter
+BP_IllagerGeomancerCharacter
+BP_PillagerCharacter
+BP_PillagerVariant1Character
+BP_PillagerVariant2Character
+BP_IllagerRoyalGuardCharacter
+BP_IllagerTowerGuardCharacter
+BP_IllagerVindicatorCharacter
+BP_IllagerVindicatorChefCharacter
+BP_IllagerVindicatorVariant1Character
+BP_IllagerVindicatorVariant2Character
+BP_IllusionerCharacter
+BP_JungleAbominationCharacter
+BP_JungleZombieCharacter
+BP_LeaperCharacter
+BP_TreetopLeaperCharacter
+BP_MobSpawnerCharacter
+BP_MooShroomCharacter
+BP_MooshroomMonstrosityCharacter
+BP_MossySkeletonCharacter
+BP_NamelessKingCharacter
+BP_PerfectFormCharacter
+MI_Phantom
+BP_PoisonQuillVine
+BP_QuickGrowingVine
+BP_RedstoneCubeCharacter
+BP_RedstoneGolemCharacter
+BP_RedstoneMonstrosityCharacter
+BP_SkeletonBtCharacter
+BP_SkeletonVariant1Character
+BP_SkeletonVariant2Character
+BP_SkeletonHorsemanCharacter
+BP_SkeletonNecromancerCharacter
+BP_SkeletonVanguardCharacter
+BP_SlimeSmallCharacter
+BP_SlimeMediumCharacter
+BP_SlimeLargeCharacter
+BP_SlimeCauldronCharacter
+BP_SpiderBtCharacter
+BP_StrayBtCharacter
+BP_VexCharacter
+BP_WhispererCharacter
+BP_TreetopWhispererCharacter
+BP_WickedWraithCharacter
+BP_WitchCharacter
+BP_WraithReloaded
+BP_ZombieBtCharacter
+BP_ZombieVariant1Character
+BP_ZombieVariant2Character
