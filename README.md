@@ -139,7 +139,9 @@ python enchantments_manager.py BP_BarrageCharacter.json --info
 Par défaut, le fichier modifié est écrit à côté de l'original avec le suffixe
 `_enchanted.json`. Avec `-o` :
 - 1 entrée + `-o fichier.json` → écrit dans `fichier.json`
-- plusieurs entrées + `-o dossier/` → écrit dans `dossier/<nom>_enchanted.json`
+- `-o dossier/` (dossier existant ou non) → écrit dans `dossier/`, **en préservant
+  l'arborescence** relative à chaque dossier d'entrée (les sous-dossiers sont
+  recréés) ; avec plusieurs fichiers passés directement, ils sont écrits à plat
 
 ---
 

@@ -45,7 +45,7 @@ Exemples
   # plusieurs mobs d'un coup (-o = dossier de sortie)
   python enchantments_manager.py BP_A.json BP_B.json -e Quick:2 -o sortie/
 
-  # traiter tout un dossier de JSON
+  # traiter tout un dossier de JSON (arborescence preservee dans -o)
   python enchantments_manager.py ./json_mobs/ -e Quick:3 -o sortie/
 
   # voir les composants (dont les enchantements) deja presents
@@ -66,6 +66,14 @@ deduce du nom du fichier JSON, sans extension et sans suffixe _enchanted.
 Les fichiers hors liste sont ignores avec un message ; --strict transforme
 l'ignore en erreur. Le filtre ne s'applique pas a --info (lecture seule).
 Un resume "X fichier(s) modifie(s), Y ignore(s)" est affiche en fin de lot.
+
+Sortie
+------
+Sans -o, le fichier modifie est ecrit a cote de l'original avec le suffixe
+_enchanted.json. Si -o designe un dossier, l'arborescence relative a chaque
+dossier d'entree est preservee (les sous-dossiers sont recrees) ; si une seule
+entree est fournie et que -o designe un fichier .json, celui-ci est utilisé
+tel quel.
 """
 import argparse
 import json
@@ -512,16 +520,22 @@ class MobEditor:
 
 
 def collect_inputs(inputs):
-    """Accepte des fichiers JSON et/ou des dossiers ; retourne la liste des fichiers."""
+    """Accepte des fichiers JSON et/ou des dossiers.
+
+    Retourne une liste de (chemin source, chemin relatif a la racine d'entree),
+    ce qui permet de preserver l'arborescence dans le dossier de sortie.
+    """
     files = []
     for item in inputs:
         if os.path.isdir(item):
-            for root, _, names in os.walk(item):
+            base = os.path.normpath(item)
+            for root, _, names in os.walk(base):
                 for n in sorted(names):
                     if n.endswith(".json"):
-                        files.append(os.path.join(root, n))
+                        path = os.path.join(root, n)
+                        files.append((path, os.path.relpath(path, base)))
         elif os.path.isfile(item):
-            files.append(item)
+            files.append((item, os.path.basename(item)))
         else:
             die(f"entree introuvable : {item}")
     return files
@@ -566,21 +580,25 @@ def main():
     if not files:
         die("aucun fichier JSON trouve")
 
-    multiple = len(files) > 1
-    if multiple and args.output:
-        os.makedirs(args.output, exist_ok=True)
-    elif args.output and multiple is False and os.path.isdir(args.output):
+    # -o designe un dossier de sortie (arborescence preservee) sauf si une
+    # seule entree est fournie et que -o designe un fichier .json.
+    out_is_dir = bool(args.output) and (
+        len(files) > 1 or os.path.isdir(args.output)
+        or args.output.endswith("/") or args.output.endswith(os.sep))
+    if out_is_dir:
         os.makedirs(args.output, exist_ok=True)
 
     modified = skipped = 0
-    for src in files:
-        root = os.path.splitext(os.path.basename(src))[0]
-        if args.output and multiple:
-            dst = os.path.join(args.output, f"{root}_enchanted.json")
-        elif args.output:
+    for src, rel in files:
+        if not args.output:
+            root = os.path.splitext(os.path.basename(src))[0]
+            dst = os.path.join(os.path.dirname(src) or ".", f"{root}_enchanted.json")
+        elif not out_is_dir:
             dst = args.output
         else:
-            dst = os.path.join(os.path.dirname(src) or ".", f"{root}_enchanted.json")
+            rel_root, rel_ext = os.path.splitext(rel)
+            dst = os.path.join(args.output, f"{rel_root}_enchanted{rel_ext}")
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
 
         if not args.info:
             print(f"== {src}")
