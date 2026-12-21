@@ -1,0 +1,131 @@
+# Minecraft Dungeons Modding Tools
+
+Deux programmes pour modder Minecraft Dungeons (UE 4.22) :
+
+1. **UassetConverter** (C#) — convertit des fichiers `.uasset` en `.json` (format UAssetAPI)
+2. **enchantments_manager.py** (Python) — ajoute / supprime des enchantements sur des mobs
+
+---
+
+## 1. UassetConverter — .uasset → .json
+
+Convertit récursivement tous les `.uasset` d'un dossier en `.json`, en préservant
+l'arborescence. Gère les dossiers de plus de 100 fichiers.
+
+### Prérequis
+
+- [.NET 8 SDK](https://dotnet.microsoft.com/download) ou plus récent
+
+### Compilation
+
+```bash
+cd UassetConverter
+dotnet build -c Release
+```
+
+L'exécutable se trouve dans `bin/Release/net8.0/UassetConverter`.
+
+### Utilisation
+
+```bash
+UassetConverter <dossier_entree> <dossier_sortie> [version_ue]
+```
+
+- `dossier_entree` : dossier contenant les `.uasset` (recherche récursive)
+- `dossier_sortie` : dossier où écrire les `.json` (arborescence conservée)
+- `version_ue` : version Unreal Engine, **défaut : 4.22**
+
+### Exemples
+
+```bash
+# Convertir un dossier de textures (UE 4.22 par defaut)
+UassetConverter ../Textures ../json_output
+
+# Convertir des Blueprints en precisant la version
+UassetConverter ../Blueprints ../json_output 4.22
+```
+
+---
+
+## 2. enchantments_manager.py — gestion des enchantements
+
+Ajoute ou supprime des enchantements sur un ou plusieurs mobs, à partir du JSON
+exporté par UAssetAPI. Basé sur le script exemple `add_enchantments.py`.
+
+### Prérequis
+
+- Python 3.8+ (aucune dépendance externe)
+
+### Utilisation
+
+```bash
+python enchantments_manager.py <entrees...> [options]
+```
+
+ Les entrées peuvent être des fichiers `.json` **et/ou des dossiers** (tous les
+ `.json` du dossier et de ses sous-dossiers seront traités).
+
+### Options
+
+| Option | Description |
+|--------|-------------|
+| `-e NOM[:NIVEAU]` | Ajoute ou modifie un enchantement (répétable). Niveau défaut : 3 |
+| `-x NOM` | Supprime un enchantement (répétable) |
+| `-o SORTIE` | Fichier de sortie (1 entrée) ou dossier de sortie (plusieurs) |
+| `--info` | Liste les composants SCS déjà présents et quitte |
+
+`NOM` est soit le nom court (`Quick`, `Freezing`, ...) qui déduit le chemin
+`/Game/Components/Enchantments/<Nom>/BP_<Nom>`, soit le chemin complet du package
+(`/Game/Components/Enchantments/Quick/BP_Quick_C`).
+
+### Exemples
+
+```bash
+# Ajouter un enchantement (niveau 3)
+python enchantments_manager.py BP_CreeperBtCharacter.json -e Quick:3
+
+# Ajouter plusieurs enchantements
+python enchantments_manager.py BP_CreeperBtCharacter.json -e Quick:3 -e Freezing:2
+
+# Supprimer un enchantement
+python enchantments_manager.py mob.json -x Quick
+
+# Ajouter ET supprimer en une passe
+python enchantments_manager.py mob.json -e Quick:2 -x Freezing
+
+# Plusieurs mobs d'un coup (-o = dossier de sortie)
+python enchantments_manager.py BP_A.json BP_B.json -e Quick:2 -o sortie/
+
+# Traiter tout un dossier de JSON
+python enchantments_manager.py ./json_mobs/ -e Quick:3 -o sortie/
+
+# Lister les composants déjà présents
+python enchantments_manager.py BP_BarrageCharacter.json --info
+```
+
+### Sorties
+
+Par défaut, le fichier modifié est écrit à côté de l'original avec le suffixe
+`_enchanted.json`. Avec `-o` :
+- 1 entrée + `-o fichier.json` → écrit dans `fichier.json`
+- plusieurs entrées + `-o dossier/` → écrit dans `dossier/<nom>_enchanted.json`
+
+---
+
+## Workflow typique
+
+```bash
+# 1. Extraire les .uasset du jeu (avec votre outil preferred, ex. UE4 packet tool)
+# 2. Convertir en JSON
+cd UassetConverter && dotnet run -- ../extracted_Pak ../json_out 4.22
+
+# 3. Modifier les enchantements des mobs
+cd ..
+python enchantments_manager.py ./json_out/Actors/ -e Quick:3 -e Freezing:2 -o ./json_modified/
+
+# 4. Re-importper les JSON en .uasset avec UAssetGUI / UAssetAPI (non inclus)
+```
+
+> **Note** : la reconversion `.json` → `.uasset` doit être faite avec UAssetGUI
+> ou un programme UAssetAPI (non fourni ici). Les JSON produits sont au format
+> natif UAssetAPI, compatibles avec cet outillage.
