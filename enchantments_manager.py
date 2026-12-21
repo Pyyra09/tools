@@ -57,6 +57,15 @@ Exemples
 Format de -e :  <Nom | chemin>[:niveau]     (niveau par defaut : 3)
 Format de -x :  <Nom | chemin>
 Si l'enchantement est deja present, seul son niveau est modifie (avec -e).
+
+Filtre de blueprints
+--------------------
+Seuls les blueprints de mobs listinges dans `mob_blueprints.txt` (a cote de ce
+script, surchargeable avec --mob-list) sont modifies. Le nom du blueprint est
+deduce du nom du fichier JSON, sans extension et sans suffixe _enchanted.
+Les fichiers hors liste sont ignores avec un message ; --strict transforme
+l'ignore en erreur. Le filtre ne s'applique pas a --info (lecture seule).
+Un resume "X fichier(s) modifie(s), Y ignore(s)" est affiche en fin de lot.
 """
 import argparse
 import json
@@ -72,6 +81,7 @@ DEP_KEYS = ("SerializationBeforeSerializationDependencies",
             "CreateBeforeCreateDependencies")
 OBJ = "UAssetAPI.PropertyTypes.Objects."
 DEFAULT_DB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "enchantments.txt")
+DEFAULT_MOB_LIST = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mob_blueprints.txt")
 
 
 # ------------------------------------------------------------------ utilitaires
@@ -141,6 +151,32 @@ def parse_remove(spec, db):
     pkg, _ = resolve_package(spec.strip(), db)
     base = pkg.rsplit("/", 1)[1]
     return pkg, base + "_C", base
+
+
+# ------------------------------------------------------------------ liste des mobs autorises
+def load_mob_list(path):
+    """Charge l'ensemble des noms de blueprints de mobs autorises au modifying."""
+    if not os.path.isfile(path):
+        die(f"liste des mobs introuvable : {path}\n"
+            "Utilisez --mob-list pour indiquer son chemin.")
+    mobs = set()
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            mobs.add(line)
+    if not mobs:
+        die(f"liste des mobs vide : {path}")
+    return mobs
+
+
+def blueprint_name(path):
+    """Nom du blueprint déduit du fichier JSON (suffixe _enchanted toléré)."""
+    name = os.path.splitext(os.path.basename(path))[0]
+    while name.endswith("_enchanted"):
+        name = name[:-len("_enchanted")]
+    return name
 
 
 def prop(kind, name, value):
@@ -505,9 +541,14 @@ def main():
                    help=f"base des enchantements valides (defaut : {DEFAULT_DB})")
     p.add_argument("--list-enchantments", action="store_true",
                    help="liste les enchantements valides (nom court et package) et quitte")
+    p.add_argument("--mob-list", default=DEFAULT_MOB_LIST, metavar="FICHIER",
+                   help=f"liste des blueprints de mobs modifiables (defaut : {DEFAULT_MOB_LIST})")
+    p.add_argument("--strict", action="store_true",
+                   help="erreur au lieu d'ignorer les blueprints hors de la liste des mobs")
     args = p.parse_args()
 
     db = load_enchantment_db(args.enchantments_file)
+    mobs = load_mob_list(args.mob_list)
 
     if args.list_enchantments:
         for d in sorted(db, key=lambda x: (db[x], x)):
@@ -531,6 +572,7 @@ def main():
     elif args.output and multiple is False and os.path.isdir(args.output):
         os.makedirs(args.output, exist_ok=True)
 
+    modified = skipped = 0
     for src in files:
         root = os.path.splitext(os.path.basename(src))[0]
         if args.output and multiple:
@@ -542,6 +584,13 @@ def main():
 
         if not args.info:
             print(f"== {src}")
+            name = blueprint_name(src)
+            if name not in mobs:
+                if args.strict:
+                    die(f"'{name}' ne figure pas dans la liste des mobs autorises ({args.mob_list})")
+                print(f"  IGNORE : '{name}' n'est pas un blueprint de mob autorise")
+                skipped += 1
+                continue
         editor = MobEditor(src, db)
         if args.info:
             editor.info()
@@ -551,6 +600,10 @@ def main():
         for spec in args.enchant:
             editor.add_enchant(spec)
         editor.save(dst)
+        modified += 1
+
+    if not args.info:
+        print(f"\nTermine : {modified} fichier(s) modifie(s), {skipped} ignore(s).")
 
 
 if __name__ == "__main__":

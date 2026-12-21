@@ -75,6 +75,8 @@ python enchantments_manager.py <entrees...> [options]
 | `--info` | Liste les composants SCS déjà présents et quitte |
 | `--list-enchantments` | Liste les enchantements valides et quitte |
 | `--enchantments-file F` | Base des enchantements valides (défaut : `enchantments.txt` à côté du script) |
+| `--mob-list F` | Liste des blueprints de mobs modifiables (défaut : `mob_blueprints.txt` à côté du script) |
+| `--strict` | Erreur au lieu d'ignorer les blueprints hors liste |
 
 Les noms sont validés contre la base `enchantments.txt` (154 dossiers, jeu de base
 + DLC3 à DLC6), chargée depuis le dossier du script (surchargeable avec
@@ -95,6 +97,17 @@ Erreurs leveragees :
 
 `--list-enchantments` affiche la liste complète des noms valides et des packages.
 `--enchantments-file CHEMIN` utilise une base personnalisée.
+
+### Filtre des blueprints de mobs
+
+Seuls les blueprints listés dans `mob_blueprints.txt` (62 mobs, surchargeable avec
+`--mob-list CHEMIN`) sont modifiés. Le blueprint est identifié par le nom du
+fichier JSON, sans extension ni suffixe `_enchanted`.
+
+- Fichier hors liste → **ignoré** avec un message, aucun fichier de sortie créé ;
+- `--strict` → le même cas **fait planter** le programme avec une erreur ;
+- `--info` (lecture seule) n'est pas filtré ;
+- un résumé `X fichier(s) modifié(s), Y ignoré(s)` est affiché en fin de lot.
 
 ### Exemples
 
