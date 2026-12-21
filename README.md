@@ -73,10 +73,28 @@ python enchantments_manager.py <entrees...> [options]
 | `-x NOM` | Supprime un enchantement (répétable) |
 | `-o SORTIE` | Fichier de sortie (1 entrée) ou dossier de sortie (plusieurs) |
 | `--info` | Liste les composants SCS déjà présents et quitte |
+| `--list-enchantments` | Liste les enchantements valides et quitte |
+| `--enchantments-file F` | Base des enchantements valides (défaut : `enchantments.txt` à côté du script) |
 
-`NOM` est soit le nom court (`Quick`, `Freezing`, ...) qui déduit le chemin
-`/Game/Components/Enchantments/<Nom>/BP_<Nom>`, soit le chemin complet du package
-(`/Game/Components/Enchantments/Quick/BP_Quick_C`).
+Les noms sont validés contre la base `enchantments.txt` (154 dossiers, jeu de base
++ DLC3 à DLC6), chargée depuis le dossier du script (surchargeable avec
+`--enchantments-file`). Trois façons de désigner un enchantement :
+
+- **nom court** : `Quick`, `WindImmunity`, ... — le package est déduit
+  `<dossier>/BP_<Nom>`, quel que soit le dossier parent (`/Game/Components/...`
+  ou `/Game/Content_DLCx/Components/...`).
+- **chemin du dossier** : `/Game/Content_DLC4/Components/Enchantments/Reckless`.
+- **chemin du package** : `/Game/Components/Enchantments/Quick/BP_Quick_C`
+  (à utiliser si le Blueprint porte un nom différent de son dossier).
+
+Erreurs leveragees :
+- nom inconnu ou dossier hors base → `enchantement invalide` ;
+- nom court désignant plusieurs dossiers (ex. `Backstabber`, présent dans le
+  jeu de base **et** en DLC6) → `enchantement ambigu`, avec les chemins complets
+  à utiliser.
+
+`--list-enchantments` affiche la liste complète des noms valides et des packages.
+`--enchantments-file CHEMIN` utilise une base personnalisée.
 
 ### Exemples
 

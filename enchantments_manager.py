@@ -5,13 +5,36 @@ Travaille sur le JSON exporte par UAssetAPI / UAssetGUI (UE 4.22) d'un
 Blueprint de mob (BP_xxxCharacter). Chaque enchantement est un composant
 Blueprint (noeud SCS), exactement comme dans BP_BarrageCharacter.
 
+Les noms d'enchantements sont valides contre la base `enchantments.txt`
+(a cote de ce script, surchargeable avec --enchantments-file). Cette base
+recense les dossiers d'enchantements du jeu de base et des DLC (Content_DLC3
+a Content_DLC6), car tous n'ont pas le meme chemin racine.
+
+Un enchantement peut etre designe de trois manieres :
+  - nom court        : Quick, Freezing, WindImmunity, ...
+  - chemin du dossier : /Game/Content_DLC3/Components/Enchantments/WindImmunity
+  - chemin du package : /Game/Components/Enchantments/Quick/BP_Quick_C
+
+Le package Blueprint est deduit du dossier : <dossier>/BP_<NomDuDossier>.
+Si le Blueprint d'un dossier porte un nom different, donnez le chemin complet
+du package. Un nom court qui designate plusieurs dossiers (ex : Backstabber,
+present dans le jeu de base et dans DLC6) est refuse : utilisez le chemin
+complet. Tout nom inconnu leve une erreur ; --list-enchantments affiche la
+liste des noms valides.
+
 Exemples
 --------
   # ajouter un enchantement, niveau 3
   python enchantments_manager.py BP_CreeperBtCharacter.json -e Quick:3
 
-  # ajouter plusieurs enchantements
-  python enchantments_manager.py BP_CreeperBtCharacter.json -e Quick:3 -e Freezing:2
+  # ajouter plusieurs enchantements, y compris un enchantement de DLC
+  python enchantments_manager.py mob.json -e Quick:3 -e WindImmunity:2
+
+  # chemin complet d'un dossier d'enchantement
+  python enchantments_manager.py mob.json -e /Game/Content_DLC4/Components/Enchantments/Reckless:2
+
+  # chemin complet du package (suffixe _C tolere)
+  python enchantments_manager.py mob.json -e /Game/Components/Enchantments/Quick/BP_Quick_C:3
 
   # supprimer un enchantement
   python enchantments_manager.py BP_CreeperBtCharacter.json -x Quick
@@ -28,8 +51,11 @@ Exemples
   # voir les composants (dont les enchantements) deja presents
   python enchantments_manager.py BP_BarrageCharacter.json --info
 
-Format de -e :  <Nom | chemin du package>[:niveau]     (niveau par defaut : 3)
-Format de -x :  <Nom | chemin du package>
+  # lister les enchantements valides
+  python enchantments_manager.py --list-enchantments
+
+Format de -e :  <Nom | chemin>[:niveau]     (niveau par defaut : 3)
+Format de -x :  <Nom | chemin>
 Si l'enchantement est deja present, seul son niveau est modifie (avec -e).
 """
 import argparse
@@ -39,13 +65,13 @@ import re
 import sys
 import uuid
 
-ENCH_ROOT = "/Game/Components/Enchantments"
 ZERO_GUID = "{00000000-0000-0000-0000-000000000000}"
 DEP_KEYS = ("SerializationBeforeSerializationDependencies",
             "CreateBeforeSerializationDependencies",
             "SerializationBeforeCreateDependencies",
             "CreateBeforeCreateDependencies")
 OBJ = "UAssetAPI.PropertyTypes.Objects."
+DEFAULT_DB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "enchantments.txt")
 
 
 # ------------------------------------------------------------------ utilitaires
@@ -53,29 +79,66 @@ def die(msg):
     sys.exit(f"ERREUR : {msg}")
 
 
-def parse_enchant(spec):
+# ------------------------------------------------------------------ base d'enchantements
+def load_enchantment_db(path):
+    """Charge la liste des dossiers d'enchantements valides : {dossier: nom}."""
+    if not os.path.isfile(path):
+        die(f"base d'enchantements introuvable : {path}\n"
+            "Utilisez --enchantments-file pour indiquer son chemin.")
+    db = {}
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            db[line] = line.rsplit("/", 1)[1]
+    if not db:
+        die(f"base d'enchantements vide : {path}")
+    return db
+
+
+def resolve_package(token, db):
+    """Résout un nom court, un dossier ou un package en (package, dossier).
+
+    Lève une erreur si le nom est inconnu ou ambigu.
+    """
+    t = token[:-2] if token.endswith("_C") else token
+    if t.startswith("/"):
+        last = t.rsplit("/", 1)[1]
+        if last.startswith("BP_"):
+            dossier, bp = t.rsplit("/", 1)[0], last
+        else:
+            dossier, bp = t, "BP_" + last
+        if dossier not in db:
+            die(f"enchantement invalide : '{dossier}' ne figure pas dans la base "
+                "des enchantements connus (voir --list-enchantments)")
+        return f"{dossier}/{bp}", dossier
+    matches = sorted(d for d, name in db.items() if name == t)
+    if not matches:
+        die(f"enchantement invalide : '{t}' (voir --list-enchantments pour la liste valide)")
+    if len(matches) > 1:
+        opts = "\n".join(f"  {m}/BP_{db[m]}" for m in matches)
+        die(f"enchantement ambigu : '{t}' designe plusieurs dossiers. "
+            f"Utilisez le chemin complet du package :\n{opts}")
+    dossier = matches[0]
+    return f"{dossier}/BP_{db[dossier]}", dossier
+
+
+def parse_enchant(spec, db):
     """'Quick:3' | '/Game/.../BP_Quick_C:2'  ->  (package, classe, variable, niveau)"""
     token, _, lvl = spec.partition(":")
     try:
         level = int(lvl) if lvl else 3
     except ValueError:
         die(f"niveau invalide dans '{spec}'")
-    token = token.strip()
-    if token.startswith("/"):
-        pkg = token[:-2] if token.endswith("_C") else token
-    else:
-        pkg = f"{ENCH_ROOT}/{token}/BP_{token}"
+    pkg, _ = resolve_package(token.strip(), db)
     base = pkg.rsplit("/", 1)[1]
     return pkg, base + "_C", base, level
 
 
-def parse_remove(spec):
+def parse_remove(spec, db):
     """'Quick' | '/Game/.../BP_Quick_C'  ->  (package, classe, variable)"""
-    token = spec.strip()
-    if token.startswith("/"):
-        pkg = token[:-2] if token.endswith("_C") else token
-    else:
-        pkg = f"{ENCH_ROOT}/{token}/BP_{token}"
+    pkg, _ = resolve_package(spec.strip(), db)
     base = pkg.rsplit("/", 1)[1]
     return pkg, base + "_C", base
 
@@ -160,8 +223,9 @@ def names_used(obj, out):
 
 # ------------------------------------------------------------------ coeur
 class MobEditor:
-    def __init__(self, src):
+    def __init__(self, src, db):
         self.src = src
+        self.db = db
         with open(src, encoding="utf-8-sig") as f:
             self.a = json.load(f)
         self.exports = self.a["Exports"]
@@ -215,7 +279,7 @@ class MobEditor:
 
     # ---------------------------------------------------------- ajout
     def add_enchant(self, spec):
-        pkg, cls, var, level = parse_enchant(spec)
+        pkg, cls, var, level = parse_enchant(spec, self.db)
 
         existing = [n for n in self.scs_nodes() if n[1] == var]
         if existing:
@@ -282,12 +346,13 @@ class MobEditor:
                 d["Value"].append(prop("ObjectPropertyData", str(len(d["Value"])), node_idx))
         self.scs_exp["CreateBeforeSerializationDependencies"].append(node_idx)
         print(f"  {var} ajoute (Level {level}) : template={tmpl_idx} variable={var_idx} noeud={node_idx}")
+        print(f"    package : {pkg}")
 
         self._update_names(n_imports0, n_exports0)
 
     # ---------------------------------------------------------- suppression
     def remove_enchant(self, spec):
-        pkg, cls, var = parse_remove(spec)
+        pkg, cls, var = parse_remove(spec, self.db)
 
         existing = [n for n in self.scs_nodes() if n[1] == var]
         if not existing:
@@ -429,15 +494,30 @@ def collect_inputs(inputs):
 def main():
     p = argparse.ArgumentParser(description="Ajoute/supprime des enchantements sur des mobs Minecraft Dungeons (JSON UAssetAPI).",
                                 formatter_class=argparse.RawDescriptionHelpFormatter, epilog=__doc__)
-    p.add_argument("inputs", nargs="+", help="JSON du/des mob(s) ou dossier(s) les contenant")
+    p.add_argument("inputs", nargs="*", help="JSON du/des mob(s) ou dossier(s) les contenant")
     p.add_argument("-e", "--enchant", action="append", default=[], metavar="NOM[:NIVEAU]",
                    help="enchantement a ajouter (repetable)")
     p.add_argument("-x", "--remove", action="append", default=[], metavar="NOM",
                    help="enchantement a supprimer (repetable)")
     p.add_argument("-o", "--output", help="fichier de sortie (1 entree) ou dossier (plusieurs)")
     p.add_argument("--info", action="store_true", help="liste les composants SCS des mobs et quitte")
+    p.add_argument("--enchantments-file", default=DEFAULT_DB, metavar="FICHIER",
+                   help=f"base des enchantements valides (defaut : {DEFAULT_DB})")
+    p.add_argument("--list-enchantments", action="store_true",
+                   help="liste les enchantements valides (nom court et package) et quitte")
     args = p.parse_args()
 
+    db = load_enchantment_db(args.enchantments_file)
+
+    if args.list_enchantments:
+        for d in sorted(db, key=lambda x: (db[x], x)):
+            print(f"{db[d]:<35} {d}/BP_{db[d]}")
+        print(f"\n{len(db)} dossiers d'enchantements. "
+              "Un nom court ambigu doit etre remplace par le chemin complet du package.")
+        return
+
+    if not args.inputs:
+        p.error("indiquez au moins un fichier JSON ou dossier en entree")
     if not args.info and not args.enchant and not args.remove:
         p.error("indiquez au moins un enchantement avec -e ou -x (ou utilisez --info)")
 
@@ -462,7 +542,7 @@ def main():
 
         if not args.info:
             print(f"== {src}")
-        editor = MobEditor(src)
+        editor = MobEditor(src, db)
         if args.info:
             editor.info()
             continue
