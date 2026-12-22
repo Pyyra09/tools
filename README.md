@@ -1,9 +1,10 @@
 # Minecraft Dungeons Modding Tools
 
-Deux programmes pour modder Minecraft Dungeons (UE 4.22) :
+Programmes pour modder Minecraft Dungeons (UE 4.22) :
 
 1. **UassetConverter** (C#) — convertit des fichiers `.uasset` en `.json` (format UAssetAPI)
 2. **enchantments_manager.py** (Python) — ajoute / supprime des enchantements sur des mobs
+3. **remove_item_drops.py** (Python) — supprime le drop d'items à la mort des mobs
 
 ---
 
@@ -162,3 +163,53 @@ python enchantments_manager.py ./json_out/Actors/ -e Quick:3 -e Freezing:2 -o ./
 > **Note** : la reconversion `.json` → `.uasset` doit être faite avec UAssetGUI
 > ou un programme UAssetAPI (non fourni ici). Les JSON produits sont au format
 > natif UAssetAPI, compatibles avec cet outillage.
+
+---
+
+## 3. remove_item_drops.py — suppression du drop d'items à la mort
+
+Supprime le drop d'items à la mort des mobs, à partir du JSON exporté par
+UAssetAPI. Deux mécanismes sont traités :
+
+- **Composants de drop ajoutés par le blueprint via son SCS** (ex. le nœud
+  `LootTableItemDrop`) : le nœud SCS, son template et sa variable sont
+  **supprimés**, avec réindexation complète des exports. Un template référencé
+  par les Records d'héritage n'est jamais supprimé.
+- **Composants de drop hérités du parent** (GearDrop, RollingDrop, ...) :
+  leurs propriétés sont **neutralisées** — `LootTable` vidée, `bEnableDrops=False`,
+  `IncludeUniques=False`, `RarityChanceCategory=Unset` (uniquement les
+  propriétés présentes).
+
+### Utilisation
+
+```bash
+python remove_item_drops.py <entrees...> [options]
+```
+
+Les entrées peuvent être des fichiers `.json` **et/ou des dossiers** ; quand
+`-o` désigne un dossier, **l'arborescence est préservée**.
+
+| Option | Description |
+|--------|-------------|
+| `-o SORTIE` | Fichier de sortie (1 entrée) ou dossier de sortie |
+| `--info` | Liste les composants de drop détectés et quitte |
+| `--properties-only` | Neutralise les propriétés sans supprimer les nœuds SCS |
+
+Par défaut, le fichier modifié est écrit avec le suffixe `_no_drops.json`.
+Si aucun composant de drop n'est détecté, le fichier est ignoré (aucune sortie).
+
+### Exemples
+
+```bash
+# Un fichier
+python remove_item_drops.py BP_MooShroomAncientCharacter.json
+
+# Plusieurs fichiers
+python remove_item_drops.py BP_A.json BP_B.json -o sortie/
+
+# Tout un dossier, arborescence préservée
+python remove_item_drops.py ./json_mobs/ -o sortie/
+
+# Neutraliser les propriétés seulement (SCS intact)
+python remove_item_drops.py mob.json --properties-only
+```
